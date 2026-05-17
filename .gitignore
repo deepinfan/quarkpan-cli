@@ -1,0 +1,10 @@
+/target/
+/.agents/
+/.codex/
+/*.exe
+/*.e[0-9][0-9]
+/*.iso
+/*.zip
+/*.rar
+/*.7z
+/downloads/
