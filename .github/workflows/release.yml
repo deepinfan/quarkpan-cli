@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build Linux x64
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Check formatting
+        run: cargo fmt --check
+
+      - name: Check
+        run: cargo check --locked --bin quarkpan
+
+      - name: Build release
+        run: cargo build --locked --release --bin quarkpan
+
+      - name: Package Linux x64 binary
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          mkdir -p dist
+          cp target/release/quarkpan dist/quarkpan
+          tar -C dist -czf quarkpan-linux-x86_64.tar.gz quarkpan
+          sha256sum quarkpan-linux-x86_64.tar.gz > quarkpan-linux-x86_64.tar.gz.sha256
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            quarkpan-linux-x86_64.tar.gz
+            quarkpan-linux-x86_64.tar.gz.sha256

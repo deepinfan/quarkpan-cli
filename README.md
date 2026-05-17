@@ -53,6 +53,15 @@ cargo build --release
 ./target/release/quarkpan --help
 ```
 
+Linux x64 release artifacts are published from GitHub tags:
+
+```bash
+curl -L -o quarkpan-linux-x86_64.tar.gz \
+  https://github.com/deepinfan/quarkpan-cli/releases/latest/download/quarkpan-linux-x86_64.tar.gz
+tar -xzf quarkpan-linux-x86_64.tar.gz
+./quarkpan --help
+```
+
 ## Login Cookie
 
 The CLI needs the full Quark `Cookie` request header, not a single token value.
