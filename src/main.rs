@@ -38,11 +38,14 @@ enum Command {
         #[arg(default_value = "/")]
         path: String,
     },
-    /// Download a file by remote path or by fid:xxxx.
+    /// Download a file (or a directory with -r) by remote path, or a file by fid:xxxx.
     Download {
         target: String,
         #[arg(short, long)]
         output: Option<PathBuf>,
+        /// Recursively download if the target is a directory.
+        #[arg(short = 'r', long)]
+        recursive: bool,
         #[arg(long, default_value = "8388608")]
         chunk_size: u64,
     },
@@ -651,6 +654,53 @@ impl QuarkClient {
         Ok(out)
     }
 
+    async fn download_directory(
+        &self,
+        dir: &QuarkFile,
+        output: PathBuf,
+        chunk_size: u64,
+    ) -> Result<()> {
+        if !dir.dir {
+            bail!("target is not a directory: {}", dir.file_name);
+        }
+        if chunk_size == 0 {
+            bail!("chunk size must be greater than zero");
+        }
+
+        let entries = self.owned_files_recursive(&dir.fid, "").await?;
+        create_dir_all(&output).await?;
+        let mut file_count = 0usize;
+
+        for entry in &entries {
+            let relative = entry
+                .relative_path
+                .as_deref()
+                .unwrap_or(&entry.file_name)
+                .trim_start_matches('/');
+            let destination = output.join(sanitize_relative_path(relative));
+            if entry.dir {
+                create_dir_all(&destination).await?;
+                continue;
+            }
+            if !entry.file {
+                bail!("target is not a file: {}", entry.file_name);
+            }
+            if let Some(parent) = destination.parent() {
+                create_dir_all(parent).await?;
+            }
+
+            file_count += 1;
+            eprintln!("downloading {}", destination.display());
+            self.download_file(entry, destination, chunk_size).await?;
+        }
+
+        eprintln!(
+            "directory {} done: {file_count} file(s) downloaded",
+            dir.file_name
+        );
+        Ok(())
+    }
+
     async fn download_range(&self, url: &str, start: u64, end: u64) -> Result<Vec<u8>> {
         let mut last_err = None;
         for _ in 0..3 {
@@ -1128,6 +1178,7 @@ async fn main() -> Result<()> {
         Command::Download {
             target,
             output,
+            recursive,
             chunk_size,
         } => {
             let client = QuarkClient::new(require_cookie(cli.cookie)?)?;
@@ -1144,8 +1195,25 @@ async fn main() -> Result<()> {
                 client.resolve_path(&target).await?
             };
 
-            let output = output.unwrap_or_else(|| PathBuf::from(&file.file_name));
-            client.download_file(&file, output, chunk_size).await?;
+            if file.dir {
+                if !recursive {
+                    bail!(
+                        "target is a directory: {} (use -r/--recursive to download it recursively)",
+                        file.file_name
+                    );
+                }
+                let output = output.unwrap_or_else(|| {
+                    if file.file_name == "/" {
+                        PathBuf::from("quark-download")
+                    } else {
+                        PathBuf::from(safe_path_component(&file.file_name))
+                    }
+                });
+                client.download_directory(&file, output, chunk_size).await?;
+            } else {
+                let output = output.unwrap_or_else(|| PathBuf::from(&file.file_name));
+                client.download_file(&file, output, chunk_size).await?;
+            }
         }
         Command::ShareDownload {
             share_url,

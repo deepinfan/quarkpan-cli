@@ -33,6 +33,20 @@ local file size:
 cargo run --bin quarkpan -- download '/remote/big.iso' -o big.iso --chunk-size 16777216
 ```
 
+To download a directory recursively, pass `-r` / `--recursive` with a directory
+path. Without `-r`, downloading a directory is an error:
+
+```bash
+# Preserve the remote directory structure under ./folder
+cargo run --bin quarkpan -- download -r '/remote/folder' -o ./folder
+
+# Without -o, the target directory name is used
+cargo run --bin quarkpan -- download -r '/remote/folder'
+```
+
+Existing files are resumed from their current local size. `-r` on a file just
+downloads that file normally.
+
 For a share link:
 
 ```bash
